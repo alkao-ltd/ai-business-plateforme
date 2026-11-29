@@ -35,13 +35,15 @@
   h1 { margin: 0 0 4px; font-size: 22px; text-align: center; }
   .sous-titre { margin: 0 0 20px; text-align: center; color: #5b6475; font-size: 14px; }
   label { display: block; margin: 12px 0 4px; font-size: 14px; font-weight: bold; }
-  input, textarea {
+  input, textarea, select {
     width: 100%;
     padding: 12px;
     font-size: 16px;
     font-family: Arial, sans-serif;
     border: 1px solid #c3c9d6;
     border-radius: 8px;
+    background: #ffffff;
+    color: #1d2433;
   }
   textarea { min-height: 90px; resize: vertical; }
   button {
@@ -128,6 +130,10 @@
   .produit .prix { color: #166534; font-weight: bold; }
   .produit a { color: #2563eb; word-break: break-all; font-size: 14px; }
   .produit button { margin-top: 10px; padding: 10px; font-size: 14px; }
+  .produit label { margin: 10px 0 4px; font-size: 13px; }
+  .produit select, .produit input { padding: 10px; font-size: 15px; }
+  .prospect-relance { border-color: #f5b041; background: #fffaf0; }
+  .en-retard { color: #9b1c1c; font-weight: bold; }
   .resultat-ia {
     margin-top: 10px;
     padding: 12px;
@@ -171,8 +177,44 @@
     <h3 class="titre-section">Aperçu</h3>
     <div class="chiffres">
       <div class="chiffre"><strong id="nb-produits">0</strong><span>Produits</span></div>
-      <div class="chiffre"><strong>0</strong><span>Prospects</span></div>
+      <div class="chiffre"><strong id="nb-prospects">0</strong><span>Prospects</span></div>
       <div class="chiffre"><strong>0</strong><span>Messages</span></div>
+    </div>
+
+    <h3 class="titre-section">À relancer aujourd'hui</h3>
+    <div id="liste-relance">
+      <div class="carte"><p>Chargement...</p></div>
+    </div>
+
+    <h3 class="titre-section">Ajouter un prospect</h3>
+    <form id="form-prospect">
+      <label for="pr-nom">Nom du prospect</label>
+      <input id="pr-nom" type="text" maxlength="100" required>
+
+      <label for="pr-produit">Produit concerné</label>
+      <select id="pr-produit"></select>
+
+      <label for="pr-canal">Canal</label>
+      <select id="pr-canal"></select>
+
+      <label for="pr-contact">Contact (numéro, lien ou email)</label>
+      <input id="pr-contact" type="text" maxlength="200">
+
+      <label for="pr-statut">Statut</label>
+      <select id="pr-statut"></select>
+
+      <label for="pr-relance">Date de prochaine relance</label>
+      <input id="pr-relance" type="date">
+
+      <label for="pr-notes">Notes</label>
+      <textarea id="pr-notes" maxlength="1000"></textarea>
+
+      <button type="submit" id="btn-ajout-prospect" class="principal">Enregistrer le prospect</button>
+    </form>
+
+    <h3 class="titre-section">Mes prospects</h3>
+    <div id="liste-prospects">
+      <div class="carte"><p>Chargement...</p></div>
     </div>
 
     <h3 class="titre-section">Ajouter un produit</h3>
@@ -203,7 +245,7 @@
     <h3 class="titre-section">Mes agents IA</h3>
     <div class="carte">
       <h3>Agent commercial</h3>
-      <p>Analyse du produit disponible sur chaque produit. Prospects et suivi : bientôt.</p>
+      <p>Analyse du produit disponible sur chaque produit. Carnet de prospects et relances disponibles ci-dessus.</p>
       <span class="bientot">En cours</span>
     </div>
     <div class="carte">
@@ -266,8 +308,24 @@ const nbProduits = document.getElementById("nb-produits");
 const formProduit = document.getElementById("form-produit");
 const btnAjout = document.getElementById("btn-ajout");
 
+const listeRelance = document.getElementById("liste-relance");
+const listeProspects = document.getElementById("liste-prospects");
+const nbProspects = document.getElementById("nb-prospects");
+const formProspect = document.getElementById("form-prospect");
+const btnAjoutProspect = document.getElementById("btn-ajout-prospect");
+const selectProduit = document.getElementById("pr-produit");
+const selectCanal = document.getElementById("pr-canal");
+const selectStatut = document.getElementById("pr-statut");
+
+const CANAUX = ["WhatsApp", "TikTok", "Facebook", "Instagram", "Email", "Autre"];
+const STATUTS = ["À contacter", "Message envoyé", "A répondu", "Intéressé", "Acheté", "Refusé"];
+const STATUTS_FINIS = ["Acheté", "Refusé"];
+
 let uidCourant = null;
 let arreterEcoute = null;
+let arreterEcouteProspects = null;
+let produitsListe = [];
+let prospectsListe = [];
 
 const erreurs = {
   "auth/invalid-email": "Adresse email invalide.",
@@ -309,6 +367,60 @@ function nettoyerTexte(texte) {
     .replace(/^\s*\*\s+/gm, "• ")
     .replace(/^#{1,6}\s+/gm, "")
     .trim();
+}
+
+function formaterDate(d) {
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const j = String(d.getDate()).padStart(2, "0");
+  return d.getFullYear() + "-" + m + "-" + j;
+}
+
+function aujourdhui() {
+  return formaterDate(new Date());
+}
+
+function dansJours(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return formaterDate(d);
+}
+
+function dateLisible(texte) {
+  const morceaux = String(texte || "").split("-");
+  if (morceaux.length !== 3) { return texte; }
+  return morceaux[2] + "/" + morceaux[1] + "/" + morceaux[0];
+}
+
+function remplirSelect(select, valeurs) {
+  select.textContent = "";
+  valeurs.forEach(function (v) {
+    const o = document.createElement("option");
+    o.value = v;
+    o.textContent = v;
+    select.appendChild(o);
+  });
+}
+
+remplirSelect(selectCanal, CANAUX);
+remplirSelect(selectStatut, STATUTS);
+
+function remplirSelectProduits() {
+  const choix = selectProduit.value;
+  selectProduit.textContent = "";
+  const o0 = document.createElement("option");
+  o0.value = "";
+  o0.textContent = "Aucun produit précis";
+  selectProduit.appendChild(o0);
+  produitsListe.forEach(function (p) {
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = p.nom;
+    selectProduit.appendChild(o);
+  });
+  selectProduit.value = choix;
+  if (selectProduit.value !== choix) {
+    selectProduit.value = "";
+  }
 }
 
 async function appelerWorker(route, corps) {
@@ -421,6 +533,11 @@ function dessinerProduits(docs) {
   listeProduits.textContent = "";
   nbProduits.textContent = String(docs.length);
 
+  produitsListe = docs.map(function (d) {
+    return { id: d.id, nom: d.data().nom || "(sans nom)" };
+  });
+  remplirSelectProduits();
+
   if (docs.length === 0) {
     const vide = document.createElement("div");
     vide.className = "carte";
@@ -514,6 +631,143 @@ function dessinerProduits(docs) {
   });
 }
 
+async function majProspect(id, champs) {
+  effacerMessage();
+  try {
+    await updateDoc(doc(db, "users", uidCourant, "prospects", id), champs);
+  } catch (e) {
+    afficher(texteErreur(e), "erreur");
+  }
+}
+
+function ajouterLigne(carte, texte, classe) {
+  const p = document.createElement("p");
+  if (classe) { p.className = classe; }
+  p.textContent = texte;
+  carte.appendChild(p);
+  return p;
+}
+
+function carteProspect(d, enRelance) {
+  const donnees = d.data();
+  const carte = document.createElement("div");
+  carte.className = "produit" + (enRelance ? " prospect-relance" : "");
+
+  const titre = document.createElement("h3");
+  titre.textContent = donnees.nom || "(sans nom)";
+  carte.appendChild(titre);
+
+  let ligne = donnees.canal || "";
+  if (donnees.produitNom) {
+    ligne = ligne + (ligne ? " · " : "") + donnees.produitNom;
+  }
+  if (ligne) { ajouterLigne(carte, ligne); }
+  if (donnees.contact) { ajouterLigne(carte, "Contact : " + donnees.contact); }
+  if (donnees.notes) { ajouterLigne(carte, "Notes : " + donnees.notes); }
+
+  const today = aujourdhui();
+  if (donnees.relance) {
+    const enRetard = donnees.relance < today && STATUTS_FINIS.indexOf(donnees.statut) === -1;
+    ajouterLigne(
+      carte,
+      "Relance : " + dateLisible(donnees.relance) + (enRetard ? " (en retard)" : ""),
+      enRetard ? "en-retard" : ""
+    );
+  } else {
+    ajouterLigne(carte, "Pas de relance prévue");
+  }
+
+  const labelStatut = document.createElement("label");
+  labelStatut.textContent = "Statut";
+  carte.appendChild(labelStatut);
+  const selStatut = document.createElement("select");
+  remplirSelect(selStatut, STATUTS);
+  selStatut.value = donnees.statut || "À contacter";
+  selStatut.addEventListener("change", function () {
+    majProspect(d.id, { statut: selStatut.value });
+  });
+  carte.appendChild(selStatut);
+
+  const labelDate = document.createElement("label");
+  labelDate.textContent = "Prochaine relance";
+  carte.appendChild(labelDate);
+  const champDate = document.createElement("input");
+  champDate.type = "date";
+  champDate.value = donnees.relance || "";
+  champDate.addEventListener("change", function () {
+    majProspect(d.id, { relance: champDate.value });
+  });
+  carte.appendChild(champDate);
+
+  if (enRelance) {
+    const btnRelance = document.createElement("button");
+    btnRelance.type = "button";
+    btnRelance.className = "principal";
+    btnRelance.textContent = "Relancé : redemander dans 3 jours";
+    btnRelance.addEventListener("click", function () {
+      majProspect(d.id, { relance: dansJours(3) });
+    });
+    carte.appendChild(btnRelance);
+  }
+
+  const sup = document.createElement("button");
+  sup.type = "button";
+  sup.className = "danger";
+  sup.textContent = "Supprimer";
+  sup.addEventListener("click", async function () {
+    if (!confirm("Supprimer ce prospect ?")) { return; }
+    effacerMessage();
+    try {
+      await deleteDoc(doc(db, "users", uidCourant, "prospects", d.id));
+    } catch (e) {
+      afficher(texteErreur(e), "erreur");
+    }
+  });
+  carte.appendChild(sup);
+
+  return carte;
+}
+
+function carteVide(texte) {
+  const vide = document.createElement("div");
+  vide.className = "carte";
+  const p = document.createElement("p");
+  p.textContent = texte;
+  vide.appendChild(p);
+  return vide;
+}
+
+function dessinerProspects() {
+  const today = aujourdhui();
+  listeRelance.textContent = "";
+  listeProspects.textContent = "";
+  nbProspects.textContent = String(prospectsListe.length);
+
+  const aRelancer = prospectsListe.filter(function (d) {
+    const x = d.data();
+    return x.relance && x.relance <= today && STATUTS_FINIS.indexOf(x.statut) === -1;
+  });
+  aRelancer.sort(function (a, b) {
+    return a.data().relance.localeCompare(b.data().relance);
+  });
+
+  if (aRelancer.length === 0) {
+    listeRelance.appendChild(carteVide("Aucune relance pour aujourd'hui."));
+  } else {
+    aRelancer.forEach(function (d) {
+      listeRelance.appendChild(carteProspect(d, true));
+    });
+  }
+
+  if (prospectsListe.length === 0) {
+    listeProspects.appendChild(carteVide("Aucun prospect pour le moment. Ajoute le premier avec le formulaire ci-dessus."));
+  } else {
+    prospectsListe.forEach(function (d) {
+      listeProspects.appendChild(carteProspect(d, false));
+    });
+  }
+}
+
 function demarrerEcoute(uid) {
   const requete = query(
     collection(db, "users", uid, "produits"),
@@ -528,6 +782,21 @@ function demarrerEcoute(uid) {
       afficher(texteErreur(e), "erreur");
     }
   );
+
+  const requeteProspects = query(
+    collection(db, "users", uid, "prospects"),
+    orderBy("creeLe", "desc")
+  );
+  arreterEcouteProspects = onSnapshot(
+    requeteProspects,
+    function (resultat) {
+      prospectsListe = resultat.docs;
+      dessinerProspects();
+    },
+    function (e) {
+      afficher(texteErreur(e), "erreur");
+    }
+  );
 }
 
 function arreterTout() {
@@ -535,9 +804,18 @@ function arreterTout() {
     arreterEcoute();
     arreterEcoute = null;
   }
+  if (arreterEcouteProspects) {
+    arreterEcouteProspects();
+    arreterEcouteProspects = null;
+  }
   uidCourant = null;
+  produitsListe = [];
+  prospectsListe = [];
   listeProduits.textContent = "";
+  listeRelance.textContent = "";
+  listeProspects.textContent = "";
   nbProduits.textContent = "0";
+  nbProspects.textContent = "0";
 }
 
 formProduit.addEventListener("submit", async function (ev) {
@@ -568,6 +846,45 @@ formProduit.addEventListener("submit", async function (ev) {
     afficher(texteErreur(e), "erreur");
   }
   btnAjout.disabled = false;
+});
+
+formProspect.addEventListener("submit", async function (ev) {
+  ev.preventDefault();
+  effacerMessage();
+  if (!uidCourant) {
+    afficher("Tu n'es pas connecté.", "erreur");
+    return;
+  }
+  const nom = document.getElementById("pr-nom").value.trim();
+  if (!nom) {
+    afficher("Entre le nom du prospect.", "erreur");
+    return;
+  }
+  const produitId = selectProduit.value;
+  let produitNom = "";
+  if (produitId && selectProduit.selectedIndex >= 0) {
+    produitNom = selectProduit.options[selectProduit.selectedIndex].textContent;
+  }
+  btnAjoutProspect.disabled = true;
+  try {
+    await addDoc(collection(db, "users", uidCourant, "prospects"), {
+      nom: nom,
+      produitId: produitId,
+      produitNom: produitNom,
+      canal: selectCanal.value,
+      contact: document.getElementById("pr-contact").value.trim(),
+      statut: selectStatut.value,
+      relance: document.getElementById("pr-relance").value,
+      notes: document.getElementById("pr-notes").value.trim(),
+      creeLe: serverTimestamp()
+    });
+    formProspect.reset();
+    remplirSelectProduits();
+    afficher("Prospect enregistré.", "ok");
+  } catch (e) {
+    afficher(texteErreur(e), "erreur");
+  }
+  btnAjoutProspect.disabled = false;
 });
 
 document.getElementById("formulaire").addEventListener("submit", async function (ev) {
@@ -631,6 +948,7 @@ onAuthStateChanged(auth, function (utilisateur) {
     vueTableau.hidden = false;
     document.body.classList.add("connecte");
     effacerMessage();
+    remplirSelectProduits();
     demarrerEcoute(utilisateur.uid);
   } else {
     vueTableau.hidden = true;
@@ -641,4 +959,4 @@ onAuthStateChanged(auth, function (utilisateur) {
 });
 </script>
 </body>
-       </html>
+ </html>
