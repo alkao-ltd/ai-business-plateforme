@@ -145,6 +145,13 @@
     word-break: break-word;
   }
   .resultat-pub { background: #fff8ef; }
+  .demande {
+    margin-top: 12px;
+    padding: 12px;
+    background: #f2f4f8;
+    border-radius: 8px;
+  }
+  .demande h4 { margin: 0 0 2px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -320,12 +327,14 @@ const selectStatut = document.getElementById("pr-statut");
 const CANAUX = ["WhatsApp", "TikTok", "Facebook", "Instagram", "Email", "Autre"];
 const STATUTS = ["À contacter", "Message envoyé", "A répondu", "Intéressé", "Acheté", "Refusé"];
 const STATUTS_FINIS = ["Acheté", "Refusé"];
+const TYPES_DEMANDE = ["Vidéo avec avatar", "Publication", "Message"];
 
 let uidCourant = null;
 let arreterEcoute = null;
 let arreterEcouteProspects = null;
 let produitsListe = [];
 let prospectsListe = [];
+let demandesSaisies = {};
 
 const erreurs = {
   "auth/invalid-email": "Adresse email invalide.",
@@ -529,6 +538,83 @@ function ajouterBlocIA(carte, options) {
   carte.appendChild(btnCopier);
 }
 
+function construireDemande(donnees, plateforme, type) {
+  const vide = "non précisé";
+  return [
+    "FICHE PRODUIT",
+    "Nom : " + (donnees.nom || vide),
+    "Description : " + (donnees.description || vide),
+    "Prix : " + (donnees.prix || vide),
+    "Public visé : " + (donnees.cible || vide),
+    "Lien du produit : " + (donnees.lien || vide),
+    "",
+    "DEMANDE",
+    "Plateforme : " + plateforme,
+    "Type de contenu : " + type,
+    "",
+    "Règle : n'invente rien, base-toi seulement sur cette fiche."
+  ].join("\n");
+}
+
+function ajouterBlocDemande(carte, id, donnees) {
+  const saisie = demandesSaisies[id] || { plateforme: "", type: TYPES_DEMANDE[0] };
+  demandesSaisies[id] = saisie;
+
+  const bloc = document.createElement("div");
+  bloc.className = "demande";
+
+  const titre = document.createElement("h4");
+  titre.textContent = "Préparer une demande";
+  bloc.appendChild(titre);
+
+  const labelPlateforme = document.createElement("label");
+  labelPlateforme.textContent = "Plateforme";
+  bloc.appendChild(labelPlateforme);
+  const champPlateforme = document.createElement("input");
+  champPlateforme.type = "text";
+  champPlateforme.maxLength = 60;
+  champPlateforme.placeholder = "HeyGen, TikTok, YouTube, autre...";
+  champPlateforme.value = saisie.plateforme;
+  champPlateforme.addEventListener("input", function () {
+    saisie.plateforme = champPlateforme.value;
+  });
+  bloc.appendChild(champPlateforme);
+
+  const labelType = document.createElement("label");
+  labelType.textContent = "Type";
+  bloc.appendChild(labelType);
+  const selType = document.createElement("select");
+  remplirSelect(selType, TYPES_DEMANDE);
+  selType.value = saisie.type;
+  selType.addEventListener("change", function () {
+    saisie.type = selType.value;
+  });
+  bloc.appendChild(selType);
+
+  const btnDemande = document.createElement("button");
+  btnDemande.type = "button";
+  btnDemande.className = "secondaire";
+  btnDemande.textContent = "Copier la demande";
+  btnDemande.addEventListener("click", async function () {
+    effacerMessage();
+    const plateforme = champPlateforme.value.trim();
+    if (!plateforme) {
+      afficher("Écris d'abord le nom de la plateforme.", "erreur");
+      return;
+    }
+    const texte = construireDemande(donnees, plateforme, selType.value);
+    try {
+      await navigator.clipboard.writeText(texte);
+      afficher("Demande copiée. Tu peux la coller.", "ok");
+    } catch (e) {
+      afficher("Copie impossible sur ce navigateur.", "erreur");
+    }
+  });
+  bloc.appendChild(btnDemande);
+
+  carte.appendChild(bloc);
+}
+
 function dessinerProduits(docs) {
   listeProduits.textContent = "";
   nbProduits.textContent = String(docs.length);
@@ -611,6 +697,8 @@ function dessinerProduits(docs) {
         return appelerWorker("/contenu", corps);
       }
     });
+
+    ajouterBlocDemande(carte, d.id, donnees);
 
     const sup = document.createElement("button");
     sup.type = "button";
@@ -811,6 +899,7 @@ function arreterTout() {
   uidCourant = null;
   produitsListe = [];
   prospectsListe = [];
+  demandesSaisies = {};
   listeProduits.textContent = "";
   listeRelance.textContent = "";
   listeProspects.textContent = "";
