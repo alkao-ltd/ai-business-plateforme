@@ -3,7 +3,39 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2563eb">
 <title>AI Business Plateforme</title>
+<script>
+(function () {
+  try {
+    var base = "https://alkao-ltd.github.io/ai-business-plateforme/";
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#2563eb"/><text x="256" y="335" font-size="240" font-family="Arial,sans-serif" font-weight="bold" fill="#ffffff" text-anchor="middle">AI</text></svg>';
+    var icone = "data:image/svg+xml," + encodeURIComponent(svg);
+    var manifeste = {
+      name: "AI Business",
+      short_name: "AI Business",
+      lang: "fr",
+      id: base,
+      start_url: base,
+      scope: base,
+      display: "standalone",
+      background_color: "#f2f4f8",
+      theme_color: "#2563eb",
+      icons: [
+        { src: icone, sizes: "any", type: "image/svg+xml", purpose: "any" }
+      ]
+    };
+    var lienManifeste = document.createElement("link");
+    lienManifeste.rel = "manifest";
+    lienManifeste.href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifeste));
+    document.head.appendChild(lienManifeste);
+    var lienIcone = document.createElement("link");
+    lienIcone.rel = "icon";
+    lienIcone.href = icone;
+    document.head.appendChild(lienIcone);
+  } catch (e) {}
+})();
+</script>
 <style>
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -181,6 +213,8 @@
       <button type="button" id="btn-deconnexion" class="secondaire">Quitter</button>
     </div>
 
+    <button type="button" id="btn-installer" class="ia" hidden>Installer l'application sur mon téléphone</button>
+
     <h3 class="titre-section">Aperçu</h3>
     <div class="chiffres">
       <div class="chiffre"><strong id="nb-produits">0</strong><span>Produits</span></div>
@@ -314,6 +348,7 @@ const listeProduits = document.getElementById("liste-produits");
 const nbProduits = document.getElementById("nb-produits");
 const formProduit = document.getElementById("form-produit");
 const btnAjout = document.getElementById("btn-ajout");
+const btnInstaller = document.getElementById("btn-installer");
 
 const listeRelance = document.getElementById("liste-relance");
 const listeProspects = document.getElementById("liste-prospects");
@@ -335,6 +370,7 @@ let arreterEcouteProspects = null;
 let produitsListe = [];
 let prospectsListe = [];
 let demandesSaisies = {};
+let invitationInstall = null;
 
 const erreurs = {
   "auth/invalid-email": "Adresse email invalide.",
@@ -907,6 +943,28 @@ function arreterTout() {
   nbProspects.textContent = "0";
 }
 
+window.addEventListener("beforeinstallprompt", function (ev) {
+  ev.preventDefault();
+  invitationInstall = ev;
+  btnInstaller.hidden = false;
+});
+
+window.addEventListener("appinstalled", function () {
+  invitationInstall = null;
+  btnInstaller.hidden = true;
+  afficher("Application installée sur ton téléphone.", "ok");
+});
+
+btnInstaller.addEventListener("click", async function () {
+  if (!invitationInstall) { return; }
+  try {
+    invitationInstall.prompt();
+    await invitationInstall.userChoice;
+  } catch (e) {}
+  invitationInstall = null;
+  btnInstaller.hidden = true;
+});
+
 formProduit.addEventListener("submit", async function (ev) {
   ev.preventDefault();
   effacerMessage();
@@ -1048,4 +1106,4 @@ onAuthStateChanged(auth, function (utilisateur) {
 });
 </script>
 </body>
- </html>
+     </html>
